@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>NetSentinel | Analytics</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <div>NetSentinel</div>
+    </div>
+    <div class="nav">
+      <a class="nav-item" href="/dashboard">Dashboard</a>
+      <a class="nav-item" href="/threats">Threats</a>
+      <a class="nav-item active" href="/analytics">Analytics</a>
+      <a class="nav-item" href="/settings">Settings</a>
+    </div>
+    <div class="profile">
+      <div class="profile-dot"></div>
+      <div>
+        <div class="profile-name">Analyst</div>
+        <div class="profile-sub">SecOps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container fade-in">
+    <div class="hero" style="grid-template-columns: 1fr;">
+      <div>
+        <h1>Analytics</h1>
+        <p>Model performance, traffic trends, and anomaly ratios. This view mirrors what you would show in a SOC report.</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat">
+        <h3>Precision</h3>
+        <p id="precision">0.99</p>
+      </div>
+      <div class="stat">
+        <h3>Recall</h3>
+        <p id="recall">0.98</p>
+      </div>
+      <div class="stat">
+        <h3>F1 Score</h3>
+        <p id="f1">0.98</p>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-card">
+        <div class="chart-title">
+          <span>Traffic Volume</span>
+          <span>Last 24h</span>
+        </div>
+        <canvas id="analyticsTraffic" class="chart-canvas" width="520" height="200"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">
+          <span>Attack Ratio</span>
+          <span id="analyticsRatio">Normal 92%</span>
+        </div>
+        <canvas id="analyticsRatioChart" class="chart-canvas" width="520" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

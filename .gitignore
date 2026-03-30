@@ -1,0 +1,8 @@
+.DS_Store
+.codex/
+node_modules/
+tmp/
+output/
+.env
+backend/.env
+Data/

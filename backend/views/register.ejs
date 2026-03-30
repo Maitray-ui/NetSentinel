@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>NetSentinel | Register</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container fade-in">
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <div>NetSentinel</div>
+    </div>
+
+    <div class="hero">
+      <div>
+        <h1>Build your NetSentinel identity.</h1>
+        <p>Create an account to access the anomaly detection dashboard and start monitoring live traffic signals.</p>
+        <div class="badge">Zero Trust Access</div>
+      </div>
+
+      <div class="card">
+        <h2>Register</h2>
+        <% if (typeof error !== "undefined") { %>
+          <p class="subtle" style="color: var(--danger);"><%= error %></p>
+        <% } %>
+        <form class="form" action="/auth/register" method="POST">
+          <input class="input" name="username" placeholder="Username" required />
+          <input class="input" name="password" type="password" placeholder="Password" required />
+          <button class="button" type="submit">Register</button>
+        </form>
+        <p class="subtle">Already registered? <a href="/login">Login</a></p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

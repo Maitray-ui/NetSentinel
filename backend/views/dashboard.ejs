@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>NetSentinel | Dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <div>NetSentinel</div>
+    </div>
+    <div class="nav">
+      <a class="nav-item active" href="/dashboard">Dashboard</a>
+      <a class="nav-item" href="/threats">Threats</a>
+      <a class="nav-item" href="/analytics">Analytics</a>
+      <a class="nav-item" href="/settings">Settings</a>
+    </div>
+    <div class="profile">
+      <div class="profile-dot"></div>
+      <div>
+        <div class="profile-name">Analyst</div>
+        <div class="profile-sub">SecOps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container fade-in">
+    <div class="hero">
+      <div>
+        <h1>Network Anomaly Command Center</h1>
+        <p>Track sessions, inspect suspicious flows, and trigger ML predictions. This is your secure window into live network intelligence.</p>
+        <div class="footer-actions">
+          <button class="button" id="predictBtn">Run Prediction</button>
+          <span id="result" class="badge">Awaiting signal</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Security Status</h3>
+        <p class="subtle">Charts/feed are simulated. Live capture prediction block below is real backend data.</p>
+        <div style="margin-top:12px;" class="badge">System OK</div>
+        <div style="margin-top:8px;" class="badge danger" id="threatBadge">0 Active Threats</div>
+        <div style="margin-top:14px; display:flex; gap:8px;">
+          <button class="button small" id="startCaptureBtn">Start Live Capture</button>
+          <button class="button secondary small" id="stopCaptureBtn">Stop Capture</button>
+        </div>
+        <div style="margin-top:8px;" class="badge warning" id="captureState">Capture: idle</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat">
+        <h3>Total Packets</h3>
+        <p id="packetCount">1,284,991</p>
+      </div>
+      <div class="stat">
+        <h3>Live Attack Flows</h3>
+        <p id="alertCount">12</p>
+      </div>
+      <div class="stat">
+        <h3>Model Confidence</h3>
+        <p>94.2%</p>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-card">
+        <div class="chart-title">
+          <span>Traffic Volume (Last 60s)</span>
+          <span id="volumeLabel">Stable</span>
+        </div>
+        <canvas id="trafficChart" class="chart-canvas" width="520" height="200"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">
+          <span>Normal vs Anomaly</span>
+          <span id="ratioLabel">Normal 92%</span>
+        </div>
+        <canvas id="ratioChart" class="chart-canvas" width="520" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="live-panel">
+      <div class="feed" id="liveFeed"></div>
+      <div class="card">
+        <h3>Detected Events</h3>
+        <p class="subtle">Latest classification summary from ML model.</p>
+        <div style="margin-top:12px;">Last Prediction: <strong id="lastPrediction">None</strong></div>
+        <div style="margin-top:8px;">Timestamp: <span id="lastTime">--</span></div>
+        <div style="margin-top:8px;">Live Capture Prediction: <strong id="livePrediction">--</strong></div>
+        <div style="margin-top:8px;" class="subtle" id="liveFlowKey">Flow: --</div>
+        <div style="margin-top:16px;">
+          <a href="/auth/logout">Logout</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const btn = document.getElementById("predictBtn");
+    const result = document.getElementById("result");
+    const lastPrediction = document.getElementById("lastPrediction");
+    const lastTime = document.getElementById("lastTime");
+    const liveFeed = document.getElementById("liveFeed");
+    const packetCount = document.getElementById("packetCount");
+    const alertCount = document.getElementById("alertCount");
+    const threatBadge = document.getElementById("threatBadge");
+    const trafficChart = document.getElementById("trafficChart");
+    const ratioChart = document.getElementById("ratioChart");
+    const volumeLabel = document.getElementById("volumeLabel");
+    const ratioLabel = document.getElementById("ratioLabel");
+    const startCaptureBtn = document.getElementById("startCaptureBtn");
+    const stopCaptureBtn = document.getElementById("stopCaptureBtn");
+    const captureState = document.getElementById("captureState");
+    const livePrediction = document.getElementById("livePrediction");
+    const liveFlowKey = document.getElementById("liveFlowKey");
+
+    let normalCount = 92;
+    let anomalyCount = 8;
+    let trafficSeries = Array.from({ length: 30 }, () => 40 + Math.random() * 30);
+
+    function pad(n) { return n.toString().padStart(2, "0"); }
+    function timestamp() {
+      const d = new Date();
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function pushFeed() {
+      if (Math.random() < 0.18) {
+        anomalyCount += 1;
+      } else {
+        normalCount += 1;
+      }
+
+      const lastValue = trafficSeries[trafficSeries.length - 1];
+      const nextValue = Math.max(18, Math.min(95, lastValue + (Math.random() * 16 - 6)));
+      trafficSeries.push(nextValue);
+      if (trafficSeries.length > 40) trafficSeries.shift();
+
+      drawTrafficChart();
+      drawRatioChart();
+    }
+
+    // Initial feed
+    for (let i = 0; i < 6; i++) pushFeed();
+    setInterval(pushFeed, 1400);
+
+    function renderLiveFlowFeed(items) {
+      if (!Array.isArray(items) || !items.length) {
+        liveFeed.innerHTML = '<div class="feed-line">No live captured flows yet.</div>';
+        return;
+      }
+
+      liveFeed.innerHTML = "";
+      items.forEach((item) => {
+        const flow = item?.flow || {};
+        const value = item?.prediction?.prediction || "Unknown";
+        const line = document.createElement("div");
+        line.className = "feed-line";
+        const ts = flow.lastSeen ? new Date(flow.lastSeen).toLocaleTimeString() : timestamp();
+        line.textContent = `[${ts}] ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${value}`;
+        line.style.color = value === "Attack" ? "#ff6b6b" : "#9bb1c5";
+        liveFeed.appendChild(line);
+      });
+    }
+
+    async function refreshLivePrediction() {
+      try {
+        const statusRes = await fetch("/capture/status", { credentials: "include" });
+        const statusData = await statusRes.json();
+        captureState.textContent = `Capture: ${statusData.running ? "running" : "idle"}`;
+        captureState.className = statusData.running ? "badge" : "badge warning";
+        packetCount.textContent = Number(statusData.packetCount || 0).toLocaleString();
+
+        const predRes = await fetch("/capture/predict?limit=10", { credentials: "include" });
+        const predData = await predRes.json();
+
+        if (!predData.count) {
+          alertCount.textContent = "0";
+          threatBadge.textContent = "0 Active Threats";
+          threatBadge.className = "badge";
+          livePrediction.textContent = "No live flow yet";
+          liveFlowKey.textContent = "Flow: --";
+          renderLiveFlowFeed([]);
+          return;
+        }
+
+        const items = Array.isArray(predData.items) ? predData.items : [];
+        const attackCount = items.filter((item) => item?.prediction?.prediction === "Attack").length;
+        alertCount.textContent = String(attackCount);
+        threatBadge.textContent = `${attackCount} Active Threats`;
+        threatBadge.className = attackCount > 0 ? "badge danger" : "badge";
+
+        const first = items[0];
+        const value = first?.prediction?.prediction || "Unknown";
+        livePrediction.textContent = value;
+        liveFlowKey.textContent = `Flow: ${first?.flowKey || "--"}`;
+        renderLiveFlowFeed(items);
+      } catch (err) {
+        captureState.textContent = "Capture: unavailable";
+        captureState.className = "badge warning";
+        renderLiveFlowFeed([]);
+      }
+    }
+
+    startCaptureBtn.addEventListener("click", async () => {
+      captureState.textContent = "Capture: starting...";
+      try {
+        await fetch("/capture/start", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ interface: "en0" })
+        });
+        await refreshLivePrediction();
+      } catch (err) {
+        captureState.textContent = "Capture: failed";
+        captureState.className = "badge warning";
+      }
+    });
+
+    stopCaptureBtn.addEventListener("click", async () => {
+      try {
+        await fetch("/capture/stop", {
+          method: "POST",
+          credentials: "include"
+        });
+        await refreshLivePrediction();
+      } catch (err) {
+        captureState.textContent = "Capture: stop failed";
+        captureState.className = "badge warning";
+      }
+    });
+
+    refreshLivePrediction();
+    setInterval(refreshLivePrediction, 5000);
+
+    function drawTrafficChart() {
+      const ctx = trafficChart.getContext("2d");
+      const w = trafficChart.width;
+      const h = trafficChart.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const maxVal = Math.max(...trafficSeries) + 10;
+      const minVal = Math.min(...trafficSeries) - 10;
+      const scale = (val) => h - ((val - minVal) / (maxVal - minVal)) * h;
+
+      ctx.beginPath();
+      trafficSeries.forEach((val, i) => {
+        const x = (w / (trafficSeries.length - 1)) * i;
+        const y = scale(val);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = "#2fd5a1";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      const trend = trafficSeries[trafficSeries.length - 1] - trafficSeries[trafficSeries.length - 6];
+      if (trend > 6) volumeLabel.textContent = "Rising";
+      else if (trend < -6) volumeLabel.textContent = "Dropping";
+      else volumeLabel.textContent = "Stable";
+    }
+
+    function drawRatioChart() {
+      const ctx = ratioChart.getContext("2d");
+      const w = ratioChart.width;
+      const h = ratioChart.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const total = normalCount + anomalyCount;
+      const normalRatio = total ? normalCount / total : 0.9;
+      const anomalyRatio = 1 - normalRatio;
+      ratioLabel.textContent = `Normal ${Math.round(normalRatio * 100)}%`;
+
+      const centerX = w / 2;
+      const centerY = h / 2;
+      const radius = Math.min(w, h) / 3;
+
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2 * normalRatio);
+      ctx.closePath();
+      ctx.fillStyle = "#2fd5a1";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, Math.PI * 2 * normalRatio, Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = "#ff6b6b";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius - 22, 0, Math.PI * 2);
+      ctx.fillStyle = "#0c151b";
+      ctx.fill();
+    }
+
+    btn.addEventListener("click", async () => {
+      result.textContent = "Running...";
+      result.className = "badge";
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            features: [0,1,2,3,4,5,6,7,8,9,10]
+          })
+        });
+        const data = await res.json();
+        if (data.prediction) {
+          result.textContent = "Prediction: " + data.prediction;
+          lastPrediction.textContent = data.prediction;
+          lastTime.textContent = new Date().toLocaleTimeString();
+          if (data.prediction === "Attack") {
+            result.className = "badge danger";
+          }
+        } else if (data.error) {
+          result.textContent = "Error: " + data.error;
+          result.className = "badge danger";
+        } else {
+          result.textContent = "Unexpected response";
+          result.className = "badge danger";
+        }
+      } catch (err) {
+        result.textContent = "Request failed";
+        result.className = "badge danger";
+      }
+    });
+  </script>
+</body>
+</html>

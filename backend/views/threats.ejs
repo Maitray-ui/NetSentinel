@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>NetSentinel | Threats</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <div>NetSentinel</div>
+    </div>
+    <div class="nav">
+      <a class="nav-item" href="/dashboard">Dashboard</a>
+      <a class="nav-item active" href="/threats">Threats</a>
+      <a class="nav-item" href="/analytics">Analytics</a>
+      <a class="nav-item" href="/settings">Settings</a>
+    </div>
+    <div class="profile">
+      <div class="profile-dot"></div>
+      <div>
+        <div class="profile-name">Analyst</div>
+        <div class="profile-sub">SecOps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container fade-in">
+    <div class="hero" style="grid-template-columns: 1fr;">
+      <div>
+        <h1>Threats</h1>
+        <p>Recent suspicious flows detected by live capture + model inference.</p>
+        <p class="subtle" id="thresholdInfo">Thresholds: loading...</p>
+      </div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+      <div class="card">
+        <h3>High Severity</h3>
+        <div class="feed" id="threatListHigh"></div>
+      </div>
+      <div class="card">
+        <h3>Medium / Low Severity</h3>
+        <div class="feed" id="threatListMed"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "netsentinel_thresholds_v1";
+    const defaults = {
+      highPacketsPerSec: 20,
+      highBytesPerSec: 10000,
+    };
+
+    const threatListHigh = document.getElementById("threatListHigh");
+    const threatListMed = document.getElementById("threatListMed");
+    const thresholdInfo = document.getElementById("thresholdInfo");
+    let thresholds = { ...defaults };
+
+    function loadThresholds() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...defaults };
+        const parsed = JSON.parse(raw);
+        return {
+          highPacketsPerSec: Number(parsed.highPacketsPerSec) || defaults.highPacketsPerSec,
+          highBytesPerSec: Number(parsed.highBytesPerSec) || defaults.highBytesPerSec,
+        };
+      } catch (err) {
+        return { ...defaults };
+      }
+    }
+
+    function createLine(text, severity) {
+      const line = document.createElement("div");
+      line.className = "feed-line";
+      line.textContent = text;
+      if (severity === "high") line.style.color = "#ff6b6b";
+      if (severity === "medium") line.style.color = "#f9b233";
+      return line;
+    }
+
+    function toLine(item, severity) {
+      const flow = item?.flow || {};
+      const pred = item?.prediction?.prediction || "Unknown";
+      const ts = flow.lastSeen ? new Date(flow.lastSeen).toLocaleTimeString() : "--:--:--";
+      return `[${ts}] [${severity.toUpperCase()}] ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${pred}`;
+    }
+
+    function severityOf(item) {
+      const flow = item?.flow || {};
+      const pred = item?.prediction?.prediction || "Unknown";
+      const packetsPerSec = Number(flow.packetsPerSec || 0);
+      const bytesPerSec = Number(flow.bytesPerSec || 0);
+
+      if (
+        pred === "Attack" &&
+        (packetsPerSec >= thresholds.highPacketsPerSec || bytesPerSec >= thresholds.highBytesPerSec)
+      ) {
+        return "high";
+      }
+      if (pred === "Attack") {
+        return "medium";
+      }
+      return "low";
+    }
+
+    function renderLists(items) {
+      const highSeverity = items.filter((it) => severityOf(it) === "high");
+      const mediumLow = items.filter((it) => severityOf(it) !== "high");
+
+      threatListHigh.innerHTML = "";
+      threatListMed.innerHTML = "";
+
+      if (!highSeverity.length) {
+        threatListHigh.appendChild(createLine("No high severity flows in current window.", "low"));
+      } else {
+        highSeverity.slice(0, 12).forEach((item) => {
+          threatListHigh.appendChild(createLine(toLine(item, "high"), "high"));
+        });
+      }
+
+      if (!mediumLow.length) {
+        threatListMed.appendChild(createLine("No medium/low flows in current window.", "low"));
+      } else {
+        mediumLow.slice(0, 12).forEach((item) => {
+          const sev = severityOf(item);
+          threatListMed.appendChild(createLine(toLine(item, sev), sev));
+        });
+      }
+    }
+
+    async function refreshThreats() {
+      try {
+        thresholds = loadThresholds();
+        thresholdInfo.textContent =
+          `Thresholds: High if packets/sec >= ${thresholds.highPacketsPerSec} ` +
+          `or bytes/sec >= ${thresholds.highBytesPerSec}`;
+
+        const res = await fetch("/capture/predict?limit=30", { credentials: "include" });
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        renderLists(items);
+      } catch (err) {
+        threatListHigh.innerHTML = "";
+        threatListMed.innerHTML = "";
+        threatListHigh.appendChild(createLine("Unable to load live threat data.", "high"));
+        threatListMed.appendChild(createLine("Check capture status from dashboard.", "low"));
+      }
+    }
+
+    refreshThreats();
+    setInterval(refreshThreats, 5000);
+  </script>
+</body>
+</html>
