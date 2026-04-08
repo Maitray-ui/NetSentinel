@@ -1,41 +1,65 @@
+from pathlib import Path
+
+import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
-from sklearn.metrics import classification_report
-import joblib 
-import pickle
 
-# Load dataset
-data = pd.read_csv("data/KDDTrain+.txt", header=None)
 
-# Features and labels
-X = data.iloc[:, :-1]
-y = data.iloc[:, -1]
+def find_dataset_file(base_dir: Path) -> Path:
+    candidates = [
+        base_dir / "Data" / "KDDTrain+.txt",
+        base_dir / "data" / "KDDTrain+.txt",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(
+        "Could not find KDDTrain+.txt in ./Data or ./data. "
+        "Expected path: Data/KDDTrain+.txt"
+    )
 
-# Convert multi-class attacks to binary classification
-y = y.apply(lambda x: "normal" if x == "normal" else "attack")
 
-# Encode categorical columns
-for col in X.columns:
-    if X[col].dtype == 'object':
-        X[col] = LabelEncoder().fit_transform(X[col])
+def main() -> None:
+    base_dir = Path(__file__).resolve().parent
+    dataset_path = find_dataset_file(base_dir)
+    print(f"Using dataset: {dataset_path}")
 
-# Split data
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
+    data = pd.read_csv(dataset_path, header=None)
 
-# Train model
-model = RandomForestClassifier(n_estimators=100, random_state=42)
-model.fit(X_train, y_train)
+    # Last column is label. Keep 42 model-compatible features.
+    x_data = data.iloc[:, :-1].copy()
+    y_data = data.iloc[:, -1].copy()
 
-# Evaluate
-predictions = model.predict(X_test)
-print(classification_report(y_test, predictions))
-with open("ml_service/netsentinel_model.pkl", "wb") as f:
-    pickle.dump(model, f)
-    
-# Save trained model
-joblib.dump(model, "netsentinel_model.pkl")
-print("Model saved successfully as netsentinel_model.pkl")
+    # Convert multi-class attacks into binary classes.
+    y_data = y_data.apply(lambda value: "normal" if value == "normal" else "attack")
+
+    # Encode non-numeric columns for RF training.
+    for col in x_data.columns:
+        if x_data[col].dtype == "object":
+            x_data.loc[:, col] = LabelEncoder().fit_transform(x_data[col])
+
+    x_train, x_test, y_train, y_test = train_test_split(
+        x_data, y_data, test_size=0.2, random_state=42, stratify=y_data
+    )
+
+    model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
+    model.fit(x_train, y_train)
+
+    predictions = model.predict(x_test)
+    print(classification_report(y_test, predictions))
+
+    root_model_path = base_dir / "netsentinel_model.pkl"
+    ml_service_model_path = base_dir / "ml_service" / "netsentinel_model.pkl"
+
+    joblib.dump(model, root_model_path)
+    joblib.dump(model, ml_service_model_path)
+
+    print(f"Saved model to: {root_model_path}")
+    print(f"Saved model to: {ml_service_model_path}")
+
+
+if __name__ == "__main__":
+    main()

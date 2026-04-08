@@ -4,14 +4,17 @@
 
 1. Open terminal:
    - `cd /Users/maitrayrangari/Desktop/NetSentinel/backend`
-2. Start backend:
+2. (Optional but recommended) run sanity check from project root:
+   - `cd /Users/maitrayrangari/Desktop/NetSentinel`
+   - `npm run final:check`
+3. Start backend:
    - `node server.js`
-3. Confirm logs show:
+4. Confirm logs show:
    - `Backend running on http://localhost:8000`
    - `MongoDB connected`
-4. Open browser:
+5. Open browser:
    - `http://localhost:8000/login`
-5. Login with test account.
+6. Login with test account.
 
 ## 2) Live Demo Flow (5-7 minutes)
 

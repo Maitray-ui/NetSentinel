@@ -49,6 +49,7 @@ const OFFLINE_MODEL_METRICS = {
 };
 const HIGH_PPS_THRESHOLD = Number(process.env.HIGH_PPS_THRESHOLD || 20);
 const HIGH_BPS_THRESHOLD = Number(process.env.HIGH_BPS_THRESHOLD || 10000);
+const SESSION_SECRET = process.env.SESSION_SECRET || "netsentinel-secret-dev";
 
 // ---------- MIDDLEWARE ----------
 app.use(express.urlencoded({ extended: true }));
@@ -71,7 +72,7 @@ mongoose
 // ---------- SESSION ----------
 app.use(
   session({
-    secret: "netsentinel-secret",
+    secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
   })
@@ -162,7 +163,7 @@ app.get("/capture/features", isAuthenticated, (req, res) => {
 
 function runModelPrediction(payload) {
   return new Promise((resolve, reject) => {
-    const python = spawn("python3", ["../ml_service/predict.py"], {
+    const python = spawn("python3", [path.join(__dirname, "..", "ml_service", "predict.py")], {
       stdio: ["pipe", "pipe", "pipe"],
     });
 

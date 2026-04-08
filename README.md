@@ -27,11 +27,25 @@ bash scripts/run_demo.sh
 
 The backend will start at `http://localhost:8000`.
 
+## Prerequisites
+
+1. Node.js 20+ (project currently tested with Node 22/25)
+2. Python 3.10+ with pip
+3. Wireshark/tshark (for live capture)
+4. MongoDB Atlas connection string (recommended)
+
+Install Python dependencies once:
+
+```bash
+pip3 install -r requirements.txt
+```
+
 ## Environment Variables
 
 Optional:
 
 - `MONGO_URI` -> MongoDB connection string (Atlas or local)
+- `SESSION_SECRET` -> session signing secret
 - `CAPTURE_INTERFACE` -> capture interface (default `en0`)
 - `PORT` -> backend port (default `8000`)
 - `CAPTURE_BIN` -> custom path to `tshark` binary
@@ -90,6 +104,20 @@ npm run demo:start
 - click `Refresh Snapshot`
 - click `Generate Draft` for paper-ready methodology/results text
 - download `.md`, `.json`, and flow `.csv` evidence files
+
+## Final Submission Hardening
+
+Run automated sanity checks:
+
+```bash
+npm run final:check
+```
+
+Retrain model (optional but recommended before final submission):
+
+```bash
+npm run model:train
+```
 
 ## API Endpoints (Implemented)
 
