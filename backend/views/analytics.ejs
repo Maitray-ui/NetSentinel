@@ -15,6 +15,7 @@
       <a class="nav-item" href="/threats">Threats</a>
       <a class="nav-item active" href="/analytics">Analytics</a>
       <a class="nav-item" href="/settings">Settings</a>
+      <a class="nav-item" href="/report">Report</a>
     </div>
     <div class="profile">
       <div class="profile-dot"></div>
@@ -29,7 +30,7 @@
     <div class="hero" style="grid-template-columns: 1fr;">
       <div>
         <h1>Analytics</h1>
-        <p>Model performance, traffic trends, and anomaly ratios. This view mirrors what you would show in a SOC report.</p>
+        <p>Live capture intelligence with model metrics, traffic trend, attack ratio, and export-ready evidence.</p>
       </div>
     </div>
 
@@ -46,13 +47,25 @@
         <h3>F1 Score</h3>
         <p id="f1">0.98</p>
       </div>
+      <div class="stat">
+        <h3>Total Flows</h3>
+        <p id="totalFlows">0</p>
+      </div>
+      <div class="stat">
+        <h3>Anomaly Flows</h3>
+        <p id="anomalyFlows">0</p>
+      </div>
+      <div class="stat">
+        <h3>High Severity</h3>
+        <p id="highSeverityFlows">0</p>
+      </div>
     </div>
 
     <div class="charts">
       <div class="chart-card">
         <div class="chart-title">
           <span>Traffic Volume</span>
-          <span>Last 24h</span>
+          <span>Live Window</span>
         </div>
         <canvas id="analyticsTraffic" class="chart-canvas" width="520" height="200"></canvas>
       </div>
@@ -64,8 +77,186 @@
         <canvas id="analyticsRatioChart" class="chart-canvas" width="520" height="200"></canvas>
       </div>
     </div>
+
+    <div class="grid" style="grid-template-columns: 1.2fr 0.8fr; margin-top: 18px;">
+      <div class="card">
+        <div class="chart-title">
+          <span>Protocol Breakdown</span>
+          <span id="analyticsUpdatedAt">Updated --</span>
+        </div>
+        <div class="feed" id="protocolFeed"></div>
+      </div>
+      <div class="card">
+        <h3>Evidence Export</h3>
+        <p class="subtle">Download latest predicted flow evidence in CSV format for review docs and publication appendix.</p>
+        <div style="display:flex; gap:10px; margin-top: 14px; align-items:center; flex-wrap:wrap;">
+          <a class="button small" href="/capture/export.csv?limit=200">Download CSV</a>
+          <span class="badge warning" id="captureRunState">Capture: idle</span>
+        </div>
+        <p class="subtle" style="margin-top: 10px;" id="captureError">No backend error.</p>
+      </div>
+    </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script>
+    const precisionEl = document.getElementById("precision");
+    const recallEl = document.getElementById("recall");
+    const f1El = document.getElementById("f1");
+    const totalFlowsEl = document.getElementById("totalFlows");
+    const anomalyFlowsEl = document.getElementById("anomalyFlows");
+    const highSeverityFlowsEl = document.getElementById("highSeverityFlows");
+    const ratioTextEl = document.getElementById("analyticsRatio");
+    const protocolFeed = document.getElementById("protocolFeed");
+    const updatedAtEl = document.getElementById("analyticsUpdatedAt");
+    const captureRunStateEl = document.getElementById("captureRunState");
+    const captureErrorEl = document.getElementById("captureError");
+    const trafficCanvas = document.getElementById("analyticsTraffic");
+    const ratioCanvas = document.getElementById("analyticsRatioChart");
+
+    function drawTraffic(series) {
+      const ctx = trafficCanvas.getContext("2d");
+      const w = trafficCanvas.width;
+      const h = trafficCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const points = Array.isArray(series) && series.length
+        ? series.map((item) => Number(item.packets || 0))
+        : [0, 0, 0, 0, 0, 0];
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const maxVal = Math.max(5, ...points);
+      const minVal = Math.min(0, ...points);
+      const span = Math.max(1, maxVal - minVal);
+      const scaleY = (val) => h - ((val - minVal) / span) * h;
+
+      ctx.beginPath();
+      points.forEach((val, idx) => {
+        const x = points.length === 1 ? w / 2 : (w / (points.length - 1)) * idx;
+        const y = scaleY(val);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      const grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, "#2fd5a1");
+      grad.addColorStop(1, "#1ea0ff");
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.8;
+      ctx.shadowColor = "rgba(47,213,161,0.35)";
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    function drawRatio(normalPercent) {
+      const ctx = ratioCanvas.getContext("2d");
+      const w = ratioCanvas.width;
+      const h = ratioCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const normalRatio = Math.max(0, Math.min(1, normalPercent / 100));
+      const centerX = w / 2;
+      const centerY = h / 2;
+      const radius = Math.min(w, h) / 3;
+
+      const grad = ctx.createLinearGradient(centerX - radius, 0, centerX + radius, 0);
+      grad.addColorStop(0, "#2fd5a1");
+      grad.addColorStop(1, "#1ea0ff");
+
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2 * normalRatio);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, Math.PI * 2 * normalRatio, Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = "#ff6b6b";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius - 22, 0, Math.PI * 2);
+      ctx.fillStyle = "#0c151b";
+      ctx.fill();
+    }
+
+    function renderProtocolFeed(rows) {
+      protocolFeed.innerHTML = "";
+      if (!Array.isArray(rows) || !rows.length) {
+        const line = document.createElement("div");
+        line.className = "feed-line";
+        line.textContent = "No flow data yet. Start capture from dashboard.";
+        protocolFeed.appendChild(line);
+        return;
+      }
+
+      rows.forEach((row) => {
+        const line = document.createElement("div");
+        line.className = "feed-line";
+        line.textContent = `${row.protocol}: total ${row.total}, attack ${row.attack}, normal ${row.normal}`;
+        line.style.color = row.attack > 0 ? "#ff6b6b" : "#9bb1c5";
+        protocolFeed.appendChild(line);
+      });
+    }
+
+    function twoDec(value) {
+      return Number(value || 0).toFixed(2);
+    }
+
+    async function refreshAnalytics() {
+      try {
+        const res = await fetch("/capture/analytics?flowLimit=60&bucketSec=10&windowSec=240", {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        precisionEl.textContent = twoDec(data.model?.precision);
+        recallEl.textContent = twoDec(data.model?.recall);
+        f1El.textContent = twoDec(data.model?.f1);
+
+        totalFlowsEl.textContent = String(data.overview?.totalFlows || 0);
+        anomalyFlowsEl.textContent = String(data.overview?.anomalyFlows || 0);
+        highSeverityFlowsEl.textContent = String(data.overview?.highSeverityFlows || 0);
+
+        const normalPct = Math.round((Number(data.overview?.normalRatio || 0) || 0) * 100);
+        ratioTextEl.textContent = `Normal ${normalPct}%`;
+
+        drawTraffic(data.trafficSeries || []);
+        drawRatio(normalPct);
+        renderProtocolFeed(data.protocolBreakdown || []);
+
+        if (data.generatedAt) {
+          updatedAtEl.textContent = `Updated ${new Date(data.generatedAt).toLocaleTimeString()}`;
+        }
+
+        const running = Boolean(data.status?.running);
+        captureRunStateEl.textContent = running ? "Capture: running" : "Capture: idle";
+        captureRunStateEl.className = running ? "badge" : "badge warning";
+        captureErrorEl.textContent = data.status?.lastError
+          ? `Last capture note: ${data.status.lastError}`
+          : "No backend error.";
+      } catch (err) {
+        captureRunStateEl.textContent = "Capture: unavailable";
+        captureRunStateEl.className = "badge danger";
+        captureErrorEl.textContent = "Unable to load analytics API.";
+        renderProtocolFeed([]);
+      }
+    }
+
+    refreshAnalytics();
+    setInterval(refreshAnalytics, 5000);
+  </script>
 </body>
 </html>

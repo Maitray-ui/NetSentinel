@@ -35,6 +35,15 @@ Optional:
 - `CAPTURE_INTERFACE` -> capture interface (default `en0`)
 - `PORT` -> backend port (default `8000`)
 - `CAPTURE_BIN` -> custom path to `tshark` binary
+- `HIGH_PPS_THRESHOLD` -> high severity threshold for packets/sec (default `20`)
+- `HIGH_BPS_THRESHOLD` -> high severity threshold for bytes/sec (default `10000`)
+
+You can set these once in `backend/.env` (auto-loaded by `backend/server.js`) and then simply run:
+
+```bash
+cd backend
+node server.js
+```
 
 Example:
 
@@ -74,6 +83,13 @@ npm run demo:start
 - Change severity thresholds
 - Save
 - Return to `Threats` and verify classification changes
+7. On `Threats`, verify `Persisted Attack History`:
+- alerts remain after refresh/restart
+- clear button wipes stored history if needed
+8. Open `Report` page:
+- click `Refresh Snapshot`
+- click `Generate Draft` for paper-ready methodology/results text
+- download `.md`, `.json`, and flow `.csv` evidence files
 
 ## API Endpoints (Implemented)
 
@@ -84,6 +100,14 @@ npm run demo:start
 - `GET /capture/flows?limit=...`
 - `GET /capture/features?limit=...`
 - `GET /capture/predict?limit=...`
+- `GET /capture/analytics?flowLimit=...&bucketSec=...&windowSec=...`
+- `GET /capture/export.csv?limit=...`
+- `GET /alerts?limit=...&severity=high|medium|low`
+- `DELETE /alerts`
+- `GET /report/data?flowLimit=...&alertLimit=...`
+- `GET /report/paper?flowLimit=...&alertLimit=...`
+- `GET /report/export.md`
+- `GET /report/export.json`
 - `POST /predict`
 
 ## Fallback Plan If Live Capture Fails

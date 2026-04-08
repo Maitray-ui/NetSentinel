@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>NetSentinel | Report</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <div>NetSentinel</div>
+    </div>
+    <div class="nav">
+      <a class="nav-item" href="/dashboard">Dashboard</a>
+      <a class="nav-item" href="/threats">Threats</a>
+      <a class="nav-item" href="/analytics">Analytics</a>
+      <a class="nav-item" href="/settings">Settings</a>
+      <a class="nav-item active" href="/report">Report</a>
+    </div>
+    <div class="profile">
+      <div class="profile-dot"></div>
+      <div>
+        <div class="profile-name">Analyst</div>
+        <div class="profile-sub">SecOps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container fade-in">
+    <div class="hero" style="grid-template-columns: 1fr;">
+      <div>
+        <h1>Review Report Pack</h1>
+        <p>Generate a presentation-ready snapshot with metrics, protocol mix, and persisted threat evidence.</p>
+        <div class="footer-actions">
+          <button class="button" id="refreshReportBtn">Refresh Snapshot</button>
+          <a class="button secondary small" href="/report/export.md">Download Markdown</a>
+          <a class="button secondary small" href="/report/export.json">Download JSON</a>
+          <a class="button secondary small" href="/capture/export.csv?limit=200">Download Flow CSV</a>
+          <span class="badge warning" id="reportStatus">Loading...</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat">
+        <h3>Total Flows</h3>
+        <p id="rTotalFlows">0</p>
+      </div>
+      <div class="stat">
+        <h3>Anomaly Flows</h3>
+        <p id="rAnomalyFlows">0</p>
+      </div>
+      <div class="stat">
+        <h3>High Severity</h3>
+        <p id="rHighSeverity">0</p>
+      </div>
+      <div class="stat">
+        <h3>Captured Packets</h3>
+        <p id="rPacketCount">0</p>
+      </div>
+      <div class="stat">
+        <h3>Persisted Alerts</h3>
+        <p id="rPersistedAlerts">0</p>
+      </div>
+      <div class="stat">
+        <h3>Snapshot Time</h3>
+        <p id="rGeneratedAt">--</p>
+      </div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top: 18px;">
+      <div class="card">
+        <div class="chart-title">
+          <span>Protocol Mix</span>
+          <span id="rCaptureState">Capture: idle</span>
+        </div>
+        <div class="feed" id="rProtocolFeed"></div>
+      </div>
+      <div class="card">
+        <div class="chart-title">
+          <span>Recent Persisted Alerts</span>
+          <span id="rModelStats">P/R/F1</span>
+        </div>
+        <div class="feed" id="rAlertFeed"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 18px;">
+      <h3>Executive Summary (Auto)</h3>
+      <p class="subtle">Use this directly in viva/paper discussion.</p>
+      <pre id="rSummary" style="white-space: pre-wrap; line-height: 1.6; color: var(--text); margin: 0;"></pre>
+    </div>
+
+    <div class="card" style="margin-top: 18px;">
+      <div class="chart-title">
+        <span>Paper Draft Builder</span>
+        <span class="badge warning" id="paperStatus">Not generated</span>
+      </div>
+      <p class="subtle">Generates methodology + results text from your latest live snapshot.</p>
+      <div class="footer-actions">
+        <button class="button small" id="generatePaperBtn">Generate Draft</button>
+        <button class="button secondary small" id="copyPaperBtn">Copy Draft</button>
+      </div>
+      <textarea
+        id="paperDraftText"
+        class="input"
+        style="margin-top: 10px; min-height: 280px; width: 100%; font-family: 'IBM Plex Mono', monospace;"
+        readonly
+      ></textarea>
+    </div>
+  </div>
+
+  <script>
+    const refreshBtn = document.getElementById("refreshReportBtn");
+    const reportStatus = document.getElementById("reportStatus");
+    const rTotalFlows = document.getElementById("rTotalFlows");
+    const rAnomalyFlows = document.getElementById("rAnomalyFlows");
+    const rHighSeverity = document.getElementById("rHighSeverity");
+    const rPacketCount = document.getElementById("rPacketCount");
+    const rPersistedAlerts = document.getElementById("rPersistedAlerts");
+    const rGeneratedAt = document.getElementById("rGeneratedAt");
+    const rCaptureState = document.getElementById("rCaptureState");
+    const rModelStats = document.getElementById("rModelStats");
+    const rProtocolFeed = document.getElementById("rProtocolFeed");
+    const rAlertFeed = document.getElementById("rAlertFeed");
+    const rSummary = document.getElementById("rSummary");
+    const generatePaperBtn = document.getElementById("generatePaperBtn");
+    const copyPaperBtn = document.getElementById("copyPaperBtn");
+    const paperStatus = document.getElementById("paperStatus");
+    const paperDraftText = document.getElementById("paperDraftText");
+
+    function feedLine(text, color) {
+      const el = document.createElement("div");
+      el.className = "feed-line";
+      el.textContent = text;
+      if (color) el.style.color = color;
+      return el;
+    }
+
+    function renderProtocol(rows) {
+      rProtocolFeed.innerHTML = "";
+      if (!Array.isArray(rows) || !rows.length) {
+        rProtocolFeed.appendChild(feedLine("No protocol data yet. Start capture from dashboard."));
+        return;
+      }
+
+      rows.slice(0, 12).forEach((row) => {
+        const line = `${row.protocol}: total ${row.total}, attack ${row.attack}, normal ${row.normal}`;
+        const color = row.attack > 0 ? "#ff6b6b" : "#9bb1c5";
+        rProtocolFeed.appendChild(feedLine(line, color));
+      });
+    }
+
+    function renderAlerts(rows) {
+      rAlertFeed.innerHTML = "";
+      if (!Array.isArray(rows) || !rows.length) {
+        rAlertFeed.appendChild(feedLine("No persisted alerts yet."));
+        return;
+      }
+
+      rows.slice(0, 25).forEach((alert) => {
+        const ts = alert?.detectedAt ? new Date(alert.detectedAt).toLocaleTimeString() : "--:--:--";
+        const line = `[${ts}] [${String(alert.severity || "medium").toUpperCase()}] ${alert.protocol || "UNK"} ${alert.srcIp || "-"}:${alert.srcPort || "-"} -> ${alert.dstIp || "-"}:${alert.dstPort || "-"}`;
+        const color = alert.severity === "high" ? "#ff6b6b" : (alert.severity === "medium" ? "#f9b233" : "#9bb1c5");
+        rAlertFeed.appendChild(feedLine(line, color));
+      });
+    }
+
+    function buildSummary(data) {
+      const s = data?.snapshot || {};
+      const o = s?.overview || {};
+      const alerts = Array.isArray(data?.alerts) ? data.alerts.length : 0;
+      const topProto = (Array.isArray(s?.protocolBreakdown) && s.protocolBreakdown[0])
+        ? s.protocolBreakdown[0].protocol
+        : "N/A";
+      const normalPct = Math.round((Number(o.normalRatio || 0) || 0) * 100);
+
+      return [
+        `NetSentinel monitored ${o.totalFlows || 0} active flows and captured ${o.packetCount || 0} packets in the latest live window.`,
+        `${o.anomalyFlows || 0} flows were flagged as anomalies, with ${o.highSeverityFlows || 0} marked high severity by configured thresholds.`,
+        `Normal traffic ratio is ${normalPct}%, and top protocol in current traffic is ${topProto}.`,
+        `${alerts} attack alerts are persisted in MongoDB for post-analysis, report evidence, and restart-safe history.`,
+      ].join("\n");
+    }
+
+    async function refreshReport() {
+      reportStatus.textContent = "Refreshing...";
+      reportStatus.className = "badge warning";
+
+      try {
+        const res = await fetch("/report/data?flowLimit=80&alertLimit=60", {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const snapshot = data?.snapshot || {};
+        const overview = snapshot?.overview || {};
+
+        rTotalFlows.textContent = String(overview.totalFlows || 0);
+        rAnomalyFlows.textContent = String(overview.anomalyFlows || 0);
+        rHighSeverity.textContent = String(overview.highSeverityFlows || 0);
+        rPacketCount.textContent = Number(overview.packetCount || 0).toLocaleString();
+        rPersistedAlerts.textContent = String(Array.isArray(data.alerts) ? data.alerts.length : 0);
+        rGeneratedAt.textContent = data?.generatedAt
+          ? new Date(data.generatedAt).toLocaleTimeString()
+          : "--";
+
+        const captureRunning = Boolean(snapshot?.status?.running);
+        rCaptureState.textContent = captureRunning ? "Capture: running" : "Capture: idle";
+        rCaptureState.style.color = captureRunning ? "#2fd5a1" : "#f9b233";
+
+        rModelStats.textContent = `P/R/F1: ${snapshot?.model?.precision ?? "-"} / ${snapshot?.model?.recall ?? "-"} / ${snapshot?.model?.f1 ?? "-"}`;
+        renderProtocol(snapshot.protocolBreakdown || []);
+        renderAlerts(data.alerts || []);
+        rSummary.textContent = buildSummary(data);
+
+        reportStatus.textContent = "Snapshot Ready";
+        reportStatus.className = "badge";
+      } catch (err) {
+        reportStatus.textContent = "Load failed";
+        reportStatus.className = "badge danger";
+        rSummary.textContent = "Unable to load report data. Ensure server is running and you are logged in.";
+      }
+    }
+
+    async function refreshPaperDraft() {
+      paperStatus.textContent = "Generating...";
+      paperStatus.className = "badge warning";
+
+      try {
+        const res = await fetch("/report/paper?flowLimit=100&alertLimit=60", {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        paperDraftText.value = data.markdown || "No draft generated.";
+        paperStatus.textContent = "Draft Ready";
+        paperStatus.className = "badge";
+      } catch (err) {
+        paperStatus.textContent = "Draft failed";
+        paperStatus.className = "badge danger";
+        paperDraftText.value = "Unable to generate paper draft right now.";
+      }
+    }
+
+    refreshBtn.addEventListener("click", refreshReport);
+    generatePaperBtn.addEventListener("click", refreshPaperDraft);
+    copyPaperBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(paperDraftText.value || "");
+        paperStatus.textContent = "Copied";
+        paperStatus.className = "badge";
+      } catch (err) {
+        paperStatus.textContent = "Copy failed";
+        paperStatus.className = "badge danger";
+      }
+    });
+    refreshReport();
+    refreshPaperDraft();
+    setInterval(refreshReport, 10000);
+  </script>
+</body>
+</html>
