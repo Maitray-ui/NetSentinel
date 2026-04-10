@@ -63,6 +63,7 @@ Example:
 
 ```bash
 export MONGO_URI='mongodb+srv://<user>:<password>@<cluster>/netsentinel-auth?retryWrites=true&w=majority'
+export SESSION_SECRET='replace-with-random-secret'
 export CAPTURE_INTERFACE='en0'
 npm run demo:start
 ```
