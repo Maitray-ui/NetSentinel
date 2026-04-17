@@ -50,6 +50,8 @@ const OFFLINE_MODEL_METRICS = {
 const HIGH_PPS_THRESHOLD = Number(process.env.HIGH_PPS_THRESHOLD || 20);
 const HIGH_BPS_THRESHOLD = Number(process.env.HIGH_BPS_THRESHOLD || 10000);
 const SESSION_SECRET = process.env.SESSION_SECRET || "netsentinel-secret-dev";
+const PREDICTION_CACHE_TTL_MS = Math.max(1000, Number(process.env.PREDICTION_CACHE_TTL_MS || 12000));
+const predictionCache = new Map();
 
 // ---------- MIDDLEWARE ----------
 app.use(express.urlencoded({ extended: true }));
@@ -201,6 +203,48 @@ function runModelPrediction(payload) {
   });
 }
 
+function cacheKeyForFlow(flow) {
+  return `${flow?.flowKey || "unknown"}|${flow?.lastSeen || "0"}`;
+}
+
+function prunePredictionCache(maxItems = 5000) {
+  if (predictionCache.size <= maxItems) return;
+  const removeCount = predictionCache.size - maxItems;
+  const ordered = Array.from(predictionCache.entries()).sort(
+    (a, b) => (a[1]?.createdAt || 0) - (b[1]?.createdAt || 0)
+  );
+  ordered.slice(0, removeCount).forEach(([key]) => predictionCache.delete(key));
+}
+
+function getCachedPrediction(flow) {
+  const key = cacheKeyForFlow(flow);
+  const cached = predictionCache.get(key);
+  if (!cached) return null;
+  if (Date.now() - cached.createdAt > PREDICTION_CACHE_TTL_MS) {
+    predictionCache.delete(key);
+    return null;
+  }
+  return cached.label;
+}
+
+function setCachedPrediction(flow, label) {
+  const key = cacheKeyForFlow(flow);
+  predictionCache.set(key, {
+    label,
+    createdAt: Date.now(),
+  });
+  prunePredictionCache();
+}
+
+async function runBatchModelPrediction(featureMatrix) {
+  if (!featureMatrix.length) return [];
+  const data = await runModelPrediction({ batch: featureMatrix });
+  if (!Array.isArray(data?.predictions)) {
+    throw new Error("Invalid batch prediction response");
+  }
+  return data.predictions;
+}
+
 function classifySeverity(flow, predictionLabel) {
   if (predictionLabel !== "Attack") return "low";
   const packetsPerSec = Number(flow?.packetsPerSec || 0);
@@ -212,21 +256,35 @@ function classifySeverity(flow, predictionLabel) {
 }
 
 async function buildPredictedFlowItems(flows) {
-  const items = [];
+  const prepared = flows.map((flow) => ({
+    flow,
+    features: build42FeaturesFromFlow(flow),
+    label: getCachedPrediction(flow),
+  }));
 
-  for (const flow of flows) {
-    const features = build42FeaturesFromFlow(flow);
-    const prediction = await runModelPrediction({ features });
-    items.push({
-      flowKey: flow.flowKey,
-      flow,
-      features,
-      prediction,
-      severity: classifySeverity(flow, prediction?.prediction),
+  const missing = prepared
+    .map((entry, index) => ({ ...entry, index }))
+    .filter((entry) => !entry.label);
+
+  if (missing.length) {
+    const predictions = await runBatchModelPrediction(missing.map((entry) => entry.features));
+    missing.forEach((entry, idx) => {
+      const label = predictions[idx] || "Normal";
+      prepared[entry.index].label = label;
+      setCachedPrediction(entry.flow, label);
     });
   }
 
-  return items;
+  return prepared.map((entry) => {
+    const label = entry.label || "Normal";
+    return {
+      flowKey: entry.flow.flowKey,
+      flow: entry.flow,
+      features: entry.features,
+      prediction: { prediction: label },
+      severity: classifySeverity(entry.flow, label),
+    };
+  });
 }
 
 function buildTrafficSeries(bucketSecInput, windowSecInput) {

@@ -1,41 +1,61 @@
-import sys
 import json
+import os
+import sys
+import warnings
+
 import joblib
 import numpy as np
-import os
+from sklearn.exceptions import InconsistentVersionWarning
+
+warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
+
+EXPECTED_FEATURES = 42
+
+
+def normalize_features(features):
+    if not isinstance(features, list):
+        raise ValueError("features must be a list")
+
+    if len(features) < EXPECTED_FEATURES:
+        features = features + [0] * (EXPECTED_FEATURES - len(features))
+
+    features = features[:EXPECTED_FEATURES]
+    return [float(value) for value in features]
+
 
 try:
-    # Always load model relative to this file
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    model_path = os.path.join(BASE_DIR, "netsentinel_model.pkl")
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    model_path = os.path.join(base_dir, "netsentinel_model.pkl")
     model = joblib.load(model_path)
 
-    # Read input from Node
     raw = sys.stdin.read()
     if not raw:
         print(json.dumps({"error": "No input received"}))
         sys.exit(0)
 
     data = json.loads(raw)
-    features = data["features"]
 
-    # 🔑 FIX: pad / trim features to match training shape
-    EXPECTED_FEATURES = 42
+    if "batch" in data:
+        batch = data.get("batch")
+        if not isinstance(batch, list) or len(batch) == 0:
+            print(json.dumps({"predictions": []}))
+            sys.stdout.flush()
+            sys.exit(0)
 
-    if len(features) < EXPECTED_FEATURES:
-        features = features + [0] * (EXPECTED_FEATURES - len(features))
+        matrix = np.array([normalize_features(vector) for vector in batch])
+        predictions = model.predict(matrix)
+        labels = ["Attack" if value == 1 else "Normal" for value in predictions]
+        print(json.dumps({"predictions": labels}))
+    else:
+        features = normalize_features(data.get("features", []))
+        vector = np.array(features).reshape(1, -1)
+        prediction = model.predict(vector)[0]
+        print(json.dumps({
+            "prediction": "Attack" if prediction == 1 else "Normal"
+        }))
 
-    features = features[:EXPECTED_FEATURES]
-
-    features = np.array(features).reshape(1, -1)
-
-    prediction = model.predict(features)[0]
-
-    print(json.dumps({
-        "prediction": "Attack" if prediction == 1 else "Normal"
-    }))
     sys.stdout.flush()
 
-except Exception as e:
-    print(json.dumps({"error": str(e)}))
+except Exception as err:
+    print(json.dumps({"error": str(err)}))
     sys.stdout.flush()

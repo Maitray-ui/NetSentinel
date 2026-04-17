@@ -51,6 +51,7 @@ Optional:
 - `CAPTURE_BIN` -> custom path to `tshark` binary
 - `HIGH_PPS_THRESHOLD` -> high severity threshold for packets/sec (default `20`)
 - `HIGH_BPS_THRESHOLD` -> high severity threshold for bytes/sec (default `10000`)
+- `PREDICTION_CACHE_TTL_MS` -> live prediction cache duration in ms (default `12000`)
 
 You can set these once in `backend/.env` (auto-loaded by `backend/server.js`) and then simply run:
 
@@ -173,3 +174,9 @@ This keeps the project runnable even under strict system capture restrictions.
 ## Security Note
 
 Do not commit real credentials. Use env vars for Mongo and secrets.
+
+## Submission Helpers
+
+- `submission/SUBMISSION_CHECKLIST.md`
+- `submission/SCREENSHOT_SHOTLIST.md`
+- `submission/VIVA_SCRIPT_QA.md`

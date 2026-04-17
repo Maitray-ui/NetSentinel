@@ -182,11 +182,20 @@
           `Thresholds: High if packets/sec >= ${thresholds.highPacketsPerSec} ` +
           `or bytes/sec >= ${thresholds.highBytesPerSec}`;
 
-        const res = await fetch("/capture/predict?limit=30", { credentials: "include" });
-        const data = await res.json();
-        const items = Array.isArray(data.items) ? data.items : [];
+        const [predictRes, historyRes] = await Promise.all([
+          fetch("/capture/predict?limit=12", { credentials: "include" }),
+          fetch("/alerts?limit=60", { credentials: "include" }),
+        ]);
+
+        const [predictData, historyData] = await Promise.all([
+          predictRes.json(),
+          historyRes.json(),
+        ]);
+
+        const items = Array.isArray(predictData.items) ? predictData.items : [];
+        const alerts = Array.isArray(historyData.alerts) ? historyData.alerts : [];
         renderLists(items);
-        await refreshHistory();
+        renderHistory(alerts);
       } catch (err) {
         threatListHigh.innerHTML = "";
         threatListMed.innerHTML = "";
@@ -207,7 +216,7 @@
     });
 
     refreshThreats();
-    setInterval(refreshThreats, 5000);
+    setInterval(refreshThreats, 7000);
   </script>
 </body>
 </html>

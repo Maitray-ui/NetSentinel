@@ -6,3 +6,5 @@ output/
 .env
 backend/.env
 Data/
+__pycache__/
+*.pyc
