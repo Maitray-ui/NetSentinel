@@ -6,31 +6,22 @@
 </head>
 <body>
   <div class="topbar">
-    <div class="brand">
-      <div class="brand-badge"></div>
-      <div>NetSentinel</div>
-    </div>
+    <div class="brand"><div class="brand-badge"></div><div>NetSentinel</div></div>
     <div class="nav">
       <a class="nav-item" href="/dashboard">Dashboard</a>
       <a class="nav-item active" href="/threats">Threats</a>
       <a class="nav-item" href="/analytics">Analytics</a>
       <a class="nav-item" href="/settings">Settings</a>
       <a class="nav-item" href="/report">Report</a>
-    </div>
-    <div class="profile">
-      <div class="profile-dot"></div>
-      <div>
-        <div class="profile-name">Analyst</div>
-        <div class="profile-sub">SecOps</div>
-      </div>
+      <a class="nav-item" href="/auth/logout">Logout</a>
     </div>
   </div>
 
-  <div class="container fade-in">
+  <div class="container">
     <div class="hero" style="grid-template-columns: 1fr;">
       <div>
         <h1>Threats</h1>
-        <p>Recent suspicious flows detected by live capture + model inference.</p>
+        <p>Attack flows detected by the model.</p>
         <p class="subtle" id="thresholdInfo">Thresholds: loading...</p>
       </div>
     </div>
@@ -101,7 +92,8 @@
       const flow = item?.flow || {};
       const pred = item?.prediction?.prediction || "Unknown";
       const ts = flow.lastSeen ? new Date(flow.lastSeen).toLocaleTimeString() : "--:--:--";
-      return `[${ts}] [${severity.toUpperCase()}] ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${pred}`;
+      const attackType = flow.attackType ? ` ${flow.attackType} |` : "";
+      return `[${ts}] [${severity.toUpperCase()}]${attackType} ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${pred}`;
     }
 
     function severityOf(item) {
@@ -158,7 +150,8 @@
 
       alerts.slice(0, 40).forEach((alert) => {
         const ts = alert?.detectedAt ? new Date(alert.detectedAt).toLocaleTimeString() : "--:--:--";
-        const line = `[${ts}] [${String(alert.severity || "medium").toUpperCase()}] ${alert.protocol || "UNK"} ${alert.srcIp || "-"}:${alert.srcPort || "-"} -> ${alert.dstIp || "-"}:${alert.dstPort || "-"} | ${alert.prediction || "Attack"}`;
+        const attackType = alert.attackType ? ` ${alert.attackType} |` : "";
+        const line = `[${ts}] [${String(alert.severity || "medium").toUpperCase()}]${attackType} ${alert.protocol || "UNK"} ${alert.srcIp || "-"}:${alert.srcPort || "-"} -> ${alert.dstIp || "-"}:${alert.dstPort || "-"} | ${alert.prediction || "Attack"}`;
         historyFeed.appendChild(createLine(line, alert.severity || "medium"));
       });
     }

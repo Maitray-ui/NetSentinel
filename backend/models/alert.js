@@ -5,6 +5,7 @@ const alertSchema = new mongoose.Schema(
     flowKey: { type: String, required: true, index: true },
     severity: { type: String, enum: ["low", "medium", "high"], required: true },
     prediction: { type: String, required: true },
+    attackType: { type: String, default: "" },
     srcIp: { type: String, default: "" },
     srcPort: { type: String, default: "" },
     dstIp: { type: String, default: "" },

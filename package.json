@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "start": "node backend/server.js",
     "demo:start": "bash scripts/run_demo.sh",
     "final:check": "bash scripts/final_check.sh",
     "model:train": "python3 train_model.py",

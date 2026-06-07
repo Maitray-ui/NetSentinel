@@ -29,12 +29,11 @@ def main() -> None:
 
     data = pd.read_csv(dataset_path, header=None)
 
-    # Last column is label. Keep 42 model-compatible features.
-    x_data = data.iloc[:, :-1].copy()
-    y_data = data.iloc[:, -1].copy()
+    # NSL-KDD: 41 features, label, difficulty (43 cols total).
+    x_data = data.iloc[:, :-2].copy()
+    y_data = data.iloc[:, -2].copy()
 
-    # Convert multi-class attacks into binary classes.
-    y_data = y_data.apply(lambda value: "normal" if value == "normal" else "attack")
+    y_data = y_data.apply(lambda value: "normal" if str(value).lower() == "normal" else "attack")
 
     # Encode non-numeric columns for RF training.
     for col in x_data.columns:

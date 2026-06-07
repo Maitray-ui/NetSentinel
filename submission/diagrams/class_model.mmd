@@ -1,0 +1,48 @@
+classDiagram
+    class User {
+      +ObjectId _id
+      +String username
+      +String passwordHash
+    }
+
+    class Alert {
+      +String flowKey
+      +String severity
+      +String prediction
+      +String srcIp
+      +String dstIp
+      +Number packetCount
+      +Number bytesPerSec
+      +Date detectedAt
+    }
+
+    class PacketCaptureService {
+      +start(interfaceName)
+      +stop()
+      +getStatus()
+      +getRecentPackets(limit)
+      +getRecentFlows(limit)
+    }
+
+    class FeatureAdapter {
+      +build42FeaturesFromFlow(flow)
+    }
+
+    class ReportService {
+      +buildAnalyticsSnapshot()
+      +buildPaperDraft(snapshot, alerts)
+      +exportJson()
+      +exportMarkdown()
+      +exportCsv()
+    }
+
+    class MLService {
+      +predict(features)
+      +predictBatch(batch)
+    }
+
+    User "1" --> "0..*" Alert : owns/history
+    PacketCaptureService --> FeatureAdapter : uses
+    FeatureAdapter --> MLService : sends vectors
+    ReportService --> Alert : reads
+

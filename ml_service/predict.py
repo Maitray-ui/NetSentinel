@@ -9,7 +9,14 @@ from sklearn.exceptions import InconsistentVersionWarning
 
 warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
 
-EXPECTED_FEATURES = 42
+EXPECTED_FEATURES = 41
+
+
+def to_label(value):
+    text = str(value).lower()
+    if text in ("attack", "1"):
+        return "Attack"
+    return "Normal"
 
 
 def normalize_features(features):
@@ -44,15 +51,13 @@ try:
 
         matrix = np.array([normalize_features(vector) for vector in batch])
         predictions = model.predict(matrix)
-        labels = ["Attack" if value == 1 else "Normal" for value in predictions]
+        labels = [to_label(value) for value in predictions]
         print(json.dumps({"predictions": labels}))
     else:
         features = normalize_features(data.get("features", []))
         vector = np.array(features).reshape(1, -1)
         prediction = model.predict(vector)[0]
-        print(json.dumps({
-            "prediction": "Attack" if prediction == 1 else "Normal"
-        }))
+        print(json.dumps({"prediction": to_label(prediction)}))
 
     sys.stdout.flush()
 

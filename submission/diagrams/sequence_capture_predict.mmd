@@ -1,0 +1,29 @@
+sequenceDiagram
+    participant User
+    participant UI as EJS UI
+    participant API as Node/Express API
+    participant Capture as PacketCaptureService
+    participant Adapter as FeatureAdapter
+    participant ML as Python predict.py
+    participant DB as MongoDB
+
+    User->>UI: Click "Start Live Capture"
+    UI->>API: POST /capture/start
+    API->>Capture: start(interface)
+    Capture-->>API: running status
+    API-->>UI: capture started
+
+    loop Poll cycle
+        UI->>API: GET /capture/predict
+        API->>Capture: getRecentFlows()
+        Capture-->>API: flow list
+        API->>Adapter: build42FeaturesFromFlow(flow)
+        Adapter-->>API: feature vectors
+        API->>ML: batch predict(features)
+        ML-->>API: labels [Normal/Attack]
+        alt Attack detected
+            API->>DB: upsert alert
+        end
+        API-->>UI: flows + labels + severity
+    end
+

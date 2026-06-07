@@ -1,0 +1,15 @@
+flowchart TD
+    A["User starts capture"] --> B["tshark captures packet metadata"]
+    B --> C["Flow aggregator updates src/dst/protocol stats"]
+    C --> D["Feature adapter builds 42-length vector"]
+    D --> E{"Prediction cache hit?"}
+    E -- "Yes" --> F["Reuse cached label"]
+    E -- "No" --> G["Python ML service predicts Normal/Attack"]
+    G --> H["Classify severity by thresholds"]
+    F --> H
+    H --> I{"Attack?"}
+    I -- "Yes" --> J["Persist alert to MongoDB"]
+    I -- "No" --> K["Keep as normal flow"]
+    J --> L["Update dashboard/threats/analytics/report"]
+    K --> L
+

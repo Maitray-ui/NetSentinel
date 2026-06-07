@@ -1,0 +1,16 @@
+flowchart LR
+    U["User"] --> P1["P1: Authentication"]
+    P1 --> D1[("D1: User Store (MongoDB)")]
+    P1 --> P2["P2: Dashboard Control"]
+
+    P2 --> P3["P3: Packet Capture"]
+    P3 --> P4["P4: Flow Aggregation"]
+    P4 --> P5["P5: Feature Transformation (42)"]
+    P5 --> P6["P6: ML Prediction"]
+    P6 --> P7["P7: Threat Classification"]
+
+    P7 --> D2[("D2: Alert Store (MongoDB)")]
+    P7 --> P8["P8: Analytics + Report Generation"]
+    P8 --> U
+    P8 --> O1["Export Output: JSON / MD / CSV"]
+

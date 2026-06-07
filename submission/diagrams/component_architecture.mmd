@@ -1,0 +1,18 @@
+flowchart TB
+    U["User / Analyst"] --> FE["Frontend (EJS UI)"]
+    FE --> API["Backend API (Node + Express)"]
+
+    API --> AUTH["Auth + Session Layer"]
+    API --> CAP["Capture Service (tshark wrapper)"]
+    API --> ADP["Feature Adapter (42-vector)"]
+    API --> ML["ML Service (Python RandomForest)"]
+    API --> REP["Report Engine (draft + exports)"]
+
+    AUTH --> DB[(MongoDB Atlas)]
+    API --> DB
+    CAP --> FLOWS["In-memory Flow Store"]
+    FLOWS --> ADP
+    ML --> API
+    REP --> DB
+    REP --> EXPORT["JSON / Markdown / CSV files"]
+

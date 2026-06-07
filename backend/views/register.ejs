@@ -1,34 +1,47 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>NetSentinel | Register</title>
+  <title>NetSentinel - Register</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="container fade-in">
-    <div class="brand">
-      <div class="brand-badge"></div>
-      <div>NetSentinel</div>
-    </div>
-
-    <div class="hero">
-      <div>
-        <h1>Build your NetSentinel identity.</h1>
-        <p>Create an account to access the anomaly detection dashboard and start monitoring live traffic signals.</p>
-        <div class="badge">Zero Trust Access</div>
+  <div class="auth-page">
+    <div class="auth-shell">
+      <div class="auth-panel">
+        <div class="brand">
+          <div class="brand-badge"></div>
+          <div>NetSentinel</div>
+        </div>
+        <h1>Create your account</h1>
+        <p>Register once to save your session and access the full monitoring dashboard.</p>
+        <div class="auth-features">
+          <div class="auth-feature"><span class="auth-feature-dot"></span> Secure login with bcrypt</div>
+          <div class="auth-feature"><span class="auth-feature-dot"></span> MongoDB user storage</div>
+          <div class="auth-feature"><span class="auth-feature-dot"></span> Same dashboard access as demo</div>
+        </div>
       </div>
 
-      <div class="card">
+      <div class="auth-form-side">
         <h2>Register</h2>
+        <p class="subtle">Fill in the details below.</p>
+
         <% if (typeof error !== "undefined") { %>
-          <p class="subtle" style="color: var(--danger);"><%= error %></p>
+          <div class="error-box"><%= error %></div>
         <% } %>
+
         <form class="form" action="/auth/register" method="POST">
-          <input class="input" name="username" placeholder="Username" required />
-          <input class="input" name="password" type="password" placeholder="Password" required />
-          <button class="button" type="submit">Register</button>
+          <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <input class="input" id="username" name="username" placeholder="Choose a username" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="password">Password</label>
+            <input class="input" id="password" name="password" type="password" placeholder="Choose a password" required />
+          </div>
+          <button class="button" type="submit">Create Account</button>
         </form>
-        <p class="subtle">Already registered? <a href="/login">Login</a></p>
+
+        <p class="auth-footer">Already registered? <a href="/login">Sign in</a></p>
       </div>
     </div>
   </div>

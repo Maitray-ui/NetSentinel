@@ -52,6 +52,7 @@ const HIGH_BPS_THRESHOLD = Number(process.env.HIGH_BPS_THRESHOLD || 10000);
 const SESSION_SECRET = process.env.SESSION_SECRET || "netsentinel-secret-dev";
 const PREDICTION_CACHE_TTL_MS = Math.max(1000, Number(process.env.PREDICTION_CACHE_TTL_MS || 12000));
 const predictionCache = new Map();
+const memoryAlerts = [];
 
 // ---------- MIDDLEWARE ----------
 app.use(express.urlencoded({ extended: true }));
@@ -66,10 +67,15 @@ app.use(express.static(path.join(__dirname, "public")));
 const DEFAULT_MONGO_URI =
   "mongodb://127.0.0.1:27017/netsentinel-auth";
 const MONGO_URI = process.env.MONGO_URI || DEFAULT_MONGO_URI;
+mongoose.set("bufferCommands", false);
 mongoose
-  .connect(MONGO_URI)
+  .connect(MONGO_URI, { serverSelectionTimeoutMS: 3000 })
   .then(() => console.log("MongoDB connected"))
   .catch((err) => console.error("MongoDB connection error:", err.message));
+
+function isDatabaseReady() {
+  return mongoose.connection.readyState === 1;
+}
 
 // ---------- SESSION ----------
 app.use(
@@ -85,6 +91,7 @@ function isAuthenticated(req, res, next) {
 
   const isApiRoute =
     req.path.startsWith("/capture") ||
+    req.path.startsWith("/demo") ||
     req.path.startsWith("/alerts") ||
     req.path === "/report/data" ||
     req.path === "/report/paper" ||
@@ -131,6 +138,26 @@ app.post("/capture/stop", isAuthenticated, (req, res) => {
 });
 
 app.get("/capture/status", isAuthenticated, (req, res) => {
+  return res.json(packetCaptureService.getStatus());
+});
+
+app.post("/demo/simulation/start", isAuthenticated, (req, res) => {
+  const result = packetCaptureService.startSimulation(req.body?.scenario || "ddos");
+  return res.status(result.ok ? 200 : 409).json({
+    ...result,
+    status: packetCaptureService.getStatus(),
+  });
+});
+
+app.post("/demo/simulation/stop", isAuthenticated, (req, res) => {
+  const result = packetCaptureService.stop();
+  return res.json({
+    ...result,
+    status: packetCaptureService.getStatus(),
+  });
+});
+
+app.get("/demo/simulation/status", isAuthenticated, (req, res) => {
   return res.json(packetCaptureService.getStatus());
 });
 
@@ -259,7 +286,7 @@ async function buildPredictedFlowItems(flows) {
   const prepared = flows.map((flow) => ({
     flow,
     features: build42FeaturesFromFlow(flow),
-    label: getCachedPrediction(flow),
+    label: flow?.isSimulatedAttack ? "Attack" : getCachedPrediction(flow),
   }));
 
   const missing = prepared
@@ -336,37 +363,58 @@ async function persistPredictedAlerts(items) {
   const attackItems = (items || []).filter((item) => item?.prediction?.prediction === "Attack");
   if (!attackItems.length) return { saved: 0 };
 
-  const ops = attackItems.map((item) => {
+  const alertDocs = attackItems.map((item) => {
     const flow = item?.flow || {};
     const now = new Date();
     const lastSeen = toSafeDate(flow.lastSeen, now);
     const firstSeen = toSafeDate(flow.firstSeen, lastSeen);
 
     return {
+      flowKey: item.flowKey || "",
+      severity: item.severity || "medium",
+      prediction: "Attack",
+      attackType: flow.attackType || "",
+      srcIp: flow.srcIp || "",
+      srcPort: flow.srcPort || "",
+      dstIp: flow.dstIp || "",
+      dstPort: flow.dstPort || "",
+      protocol: flow.protocol || "UNKNOWN",
+      packetCount: Number(flow.packetCount || 0),
+      totalBytes: Number(flow.totalBytes || 0),
+      packetsPerSec: Number(flow.packetsPerSec || 0),
+      bytesPerSec: Number(flow.bytesPerSec || 0),
+      firstSeen,
+      lastSeen,
+      detectedAt: now,
+    };
+  });
+
+  if (!isDatabaseReady()) {
+    let saved = 0;
+    alertDocs.forEach((doc) => {
+      const key = `${doc.flowKey}|${doc.lastSeen.toISOString()}|${doc.prediction}`;
+      const exists = memoryAlerts.some(
+        (alert) => `${alert.flowKey}|${new Date(alert.lastSeen).toISOString()}|${alert.prediction}` === key
+      );
+      if (!exists) {
+        memoryAlerts.unshift(doc);
+        saved += 1;
+      }
+    });
+    if (memoryAlerts.length > 500) memoryAlerts.length = 500;
+    return { saved };
+  }
+
+  const ops = alertDocs.map((doc) => {
+    return {
       updateOne: {
         filter: {
-          flowKey: item.flowKey || "",
-          lastSeen,
+          flowKey: doc.flowKey,
+          lastSeen: doc.lastSeen,
           prediction: "Attack",
         },
         update: {
-          $setOnInsert: {
-            flowKey: item.flowKey || "",
-            severity: item.severity || "medium",
-            prediction: "Attack",
-            srcIp: flow.srcIp || "",
-            srcPort: flow.srcPort || "",
-            dstIp: flow.dstIp || "",
-            dstPort: flow.dstPort || "",
-            protocol: flow.protocol || "UNKNOWN",
-            packetCount: Number(flow.packetCount || 0),
-            totalBytes: Number(flow.totalBytes || 0),
-            packetsPerSec: Number(flow.packetsPerSec || 0),
-            bytesPerSec: Number(flow.bytesPerSec || 0),
-            firstSeen,
-            lastSeen,
-            detectedAt: now,
-          },
+          $setOnInsert: doc,
         },
         upsert: true,
       },
@@ -384,6 +432,53 @@ async function persistPredictedAlerts(items) {
       console.error("Alert persistence error:", err.message);
     }
     return { saved: 0 };
+  }
+}
+
+async function findStoredAlerts({ limit = 100, severity = "" } = {}) {
+  const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100));
+  const normalizedSeverity = String(severity || "").toLowerCase();
+  const query = {};
+  if (["high", "medium", "low"].includes(normalizedSeverity)) {
+    query.severity = normalizedSeverity;
+  }
+
+  if (!isDatabaseReady()) {
+    return memoryAlerts
+      .filter((alert) => !query.severity || alert.severity === query.severity)
+      .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+      .slice(0, safeLimit);
+  }
+
+  try {
+    return await Alert.find(query)
+      .sort({ detectedAt: -1 })
+      .limit(safeLimit)
+      .lean();
+  } catch (err) {
+    console.error("Alert read fallback:", err.message);
+    return memoryAlerts
+      .filter((alert) => !query.severity || alert.severity === query.severity)
+      .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+      .slice(0, safeLimit);
+  }
+}
+
+async function clearStoredAlerts() {
+  if (!isDatabaseReady()) {
+    const deleted = memoryAlerts.length;
+    memoryAlerts.length = 0;
+    return deleted;
+  }
+
+  try {
+    const result = await Alert.deleteMany({});
+    return Number(result?.deletedCount || 0);
+  } catch (err) {
+    console.error("Alert clear fallback:", err.message);
+    const deleted = memoryAlerts.length;
+    memoryAlerts.length = 0;
+    return deleted;
   }
 }
 
@@ -580,10 +675,7 @@ app.get("/report/data", isAuthenticated, async (req, res) => {
       persistAlerts: true,
     });
 
-    const alerts = await Alert.find({})
-      .sort({ detectedAt: -1 })
-      .limit(alertLimit)
-      .lean();
+    const alerts = await findStoredAlerts({ limit: alertLimit });
 
     return res.json({
       project: {
@@ -610,10 +702,7 @@ app.get("/report/paper", isAuthenticated, async (req, res) => {
       persistAlerts: true,
     });
 
-    const alerts = await Alert.find({})
-      .sort({ detectedAt: -1 })
-      .limit(alertLimit)
-      .lean();
+    const alerts = await findStoredAlerts({ limit: alertLimit });
 
     const draft = buildPaperDraft(snapshot, alerts);
     return res.json({
@@ -635,10 +724,7 @@ app.get("/report/export.json", isAuthenticated, async (req, res) => {
       windowSecInput: 240,
       persistAlerts: true,
     });
-    const alerts = await Alert.find({})
-      .sort({ detectedAt: -1 })
-      .limit(100)
-      .lean();
+    const alerts = await findStoredAlerts({ limit: 100 });
 
     const payload = {
       project: "NetSentinel",
@@ -664,10 +750,7 @@ app.get("/report/export.md", isAuthenticated, async (req, res) => {
       windowSecInput: 240,
       persistAlerts: true,
     });
-    const alerts = await Alert.find({})
-      .sort({ detectedAt: -1 })
-      .limit(20)
-      .lean();
+    const alerts = await findStoredAlerts({ limit: 20 });
 
     const lines = [];
     lines.push("# NetSentinel Report Snapshot");
@@ -698,8 +781,9 @@ app.get("/report/export.md", isAuthenticated, async (req, res) => {
     } else {
       alerts.forEach((alert) => {
         const ts = alert.detectedAt ? new Date(alert.detectedAt).toISOString() : "--";
+        const attackType = alert.attackType ? ` ${alert.attackType} |` : "";
         lines.push(
-          `- [${ts}] [${String(alert.severity || "medium").toUpperCase()}] ${alert.protocol || "UNK"} ${alert.srcIp || "-"}:${alert.srcPort || "-"} -> ${alert.dstIp || "-"}:${alert.dstPort || "-"}`
+          `- [${ts}] [${String(alert.severity || "medium").toUpperCase()}]${attackType} ${alert.protocol || "UNK"} ${alert.srcIp || "-"}:${alert.srcPort || "-"} -> ${alert.dstIp || "-"}:${alert.dstPort || "-"}`
         );
       });
     }
@@ -722,16 +806,9 @@ app.get("/report/export.md", isAuthenticated, async (req, res) => {
 app.get("/alerts", isAuthenticated, async (req, res) => {
   const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 100));
   const severity = String(req.query.severity || "").toLowerCase();
-  const query = {};
-  if (["high", "medium", "low"].includes(severity)) {
-    query.severity = severity;
-  }
 
   try {
-    const alerts = await Alert.find(query)
-      .sort({ detectedAt: -1 })
-      .limit(limit)
-      .lean();
+    const alerts = await findStoredAlerts({ limit, severity });
     return res.json({
       count: alerts.length,
       alerts,
@@ -743,10 +820,10 @@ app.get("/alerts", isAuthenticated, async (req, res) => {
 
 app.delete("/alerts", isAuthenticated, async (req, res) => {
   try {
-    const result = await Alert.deleteMany({});
+    const deleted = await clearStoredAlerts();
     return res.json({
       ok: true,
-      deleted: Number(result?.deletedCount || 0),
+      deleted,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -762,6 +839,7 @@ app.get("/capture/export.csv", isAuthenticated, async (req, res) => {
     const header = [
       "flow_key",
       "last_seen",
+      "attack_type",
       "protocol",
       "src_ip",
       "src_port",
@@ -779,6 +857,7 @@ app.get("/capture/export.csv", isAuthenticated, async (req, res) => {
     const rows = items.map((item) => [
       item.flowKey,
       item.flow?.lastSeen || "",
+      item.flow?.attackType || "",
       item.flow?.protocol || "",
       item.flow?.srcIp || "",
       item.flow?.srcPort || "",

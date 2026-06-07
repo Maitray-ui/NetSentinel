@@ -1,175 +1,116 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>NetSentinel | Dashboard</title>
+  <title>NetSentinel - Dashboard</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <div class="topbar">
-    <div class="brand">
-      <div class="brand-badge"></div>
-      <div>NetSentinel</div>
-    </div>
+    <div class="brand"><div class="brand-badge"></div><div>NetSentinel</div></div>
     <div class="nav">
       <a class="nav-item active" href="/dashboard">Dashboard</a>
       <a class="nav-item" href="/threats">Threats</a>
       <a class="nav-item" href="/analytics">Analytics</a>
       <a class="nav-item" href="/settings">Settings</a>
       <a class="nav-item" href="/report">Report</a>
-    </div>
-    <div class="profile">
-      <div class="profile-dot"></div>
-      <div>
-        <div class="profile-name">Analyst</div>
-        <div class="profile-sub">SecOps</div>
-      </div>
+      <a class="nav-item" href="/auth/logout">Logout</a>
     </div>
   </div>
 
-  <div class="container fade-in">
-    <div class="hero">
-      <div>
-        <h1>Network Anomaly Command Center</h1>
-        <p>Track sessions, inspect suspicious flows, and trigger ML predictions. This is your secure window into live network intelligence.</p>
-        <div class="footer-actions">
-          <button class="button" id="predictBtn">Run Prediction</button>
-          <span id="result" class="badge">Awaiting signal</span>
-        </div>
-      </div>
+  <div class="container">
+    <h1>Dashboard</h1>
+    <p class="subtle">Monitor network flows. Use simulation to demo an attack during presentation.</p>
+
+    <div class="hero" style="margin-top:20px;">
       <div class="card">
-        <h3>Security Status</h3>
-        <p class="subtle">Charts/feed are simulated. Live capture prediction block below is real backend data.</p>
-        <div style="margin-top:12px;" class="badge">System OK</div>
-        <div style="margin-top:8px;" class="badge danger" id="threatBadge">0 Active Threats</div>
-        <div style="margin-top:14px; display:flex; gap:8px;">
-          <button class="button small" id="startCaptureBtn">Start Live Capture</button>
-          <button class="button secondary small" id="stopCaptureBtn">Stop Capture</button>
+        <h3>Capture</h3>
+        <p class="subtle">Start live capture or run a test attack simulation.</p>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="button small" id="startCaptureBtn">Start Capture</button>
+          <button class="button secondary small" id="stopCaptureBtn">Stop</button>
         </div>
-        <div style="margin-top:8px;" class="badge warning" id="captureState">Capture: idle</div>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <select class="input" id="simulationScenario" style="width:auto;">
+            <option value="ddos">DDoS</option>
+            <option value="port_scan">Port Scan</option>
+            <option value="ssh_bruteforce">SSH Brute Force</option>
+            <option value="dns_burst">DNS Burst</option>
+            <option value="icmp_flood">ICMP Flood</option>
+          </select>
+          <button class="button small" id="startSimulationBtn">Run Simulation</button>
+        </div>
+        <p style="margin-top:12px;"><span class="badge warning" id="captureState">Status: idle</span></p>
+        <p><span class="badge" id="threatBadge">0 threats</span></p>
+      </div>
+
+      <div class="card">
+        <h3>Model Test</h3>
+        <p class="subtle">Send sample features to the ML model.</p>
+        <div class="footer-actions">
+          <button class="button small" id="predictBtn">Test Model</button>
+          <span id="result" class="badge">-</span>
+        </div>
+        <p style="margin-top:12px;">Last result: <strong id="lastPrediction">-</strong></p>
+        <p class="subtle">Time: <span id="lastTime">-</span></p>
       </div>
     </div>
 
     <div class="grid">
-      <div class="stat">
-        <h3>Total Packets</h3>
-        <p id="packetCount">1,284,991</p>
-      </div>
-      <div class="stat">
-        <h3>Live Attack Flows</h3>
-        <p id="alertCount">12</p>
-      </div>
-      <div class="stat">
-        <h3>Model Confidence</h3>
-        <p>94.2%</p>
-      </div>
-    </div>
-
-    <div class="charts">
-      <div class="chart-card">
-        <div class="chart-title">
-          <span>Traffic Volume (Last 60s)</span>
-          <span id="volumeLabel">Stable</span>
-        </div>
-        <canvas id="trafficChart" class="chart-canvas" width="520" height="200"></canvas>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">
-          <span>Normal vs Anomaly</span>
-          <span id="ratioLabel">Normal 92%</span>
-        </div>
-        <canvas id="ratioChart" class="chart-canvas" width="520" height="200"></canvas>
-      </div>
+      <div class="stat"><h3>Packets</h3><p id="packetCount">0</p></div>
+      <div class="stat"><h3>Flows</h3><p id="flowCount">0</p></div>
+      <div class="stat"><h3>Attacks</h3><p id="alertCount">0</p></div>
+      <div class="stat"><h3>High Severity</h3><p id="highSeverityCount">0</p></div>
     </div>
 
     <div class="live-panel">
-      <div class="feed" id="liveFeed"></div>
+      <div>
+        <h3>Live Flows</h3>
+        <div class="feed" id="liveFeed"></div>
+      </div>
       <div class="card">
-        <h3>Detected Events</h3>
-        <p class="subtle">Latest classification summary from ML model.</p>
-        <div style="margin-top:12px;">Last Prediction: <strong id="lastPrediction">None</strong></div>
-        <div style="margin-top:8px;">Timestamp: <span id="lastTime">--</span></div>
-        <div style="margin-top:8px;">Live Capture Prediction: <strong id="livePrediction">--</strong></div>
-        <div style="margin-top:8px;" class="subtle" id="liveFlowKey">Flow: --</div>
-        <div style="margin-top:16px;">
-          <a href="/auth/logout">Logout</a>
-        </div>
+        <h3>Latest Prediction</h3>
+        <p>Result: <strong id="livePrediction">-</strong></p>
+        <p class="subtle" id="liveFlowKey">Flow: -</p>
       </div>
     </div>
   </div>
 
   <script>
-    const btn = document.getElementById("predictBtn");
     const result = document.getElementById("result");
     const lastPrediction = document.getElementById("lastPrediction");
     const lastTime = document.getElementById("lastTime");
     const liveFeed = document.getElementById("liveFeed");
     const packetCount = document.getElementById("packetCount");
+    const flowCount = document.getElementById("flowCount");
     const alertCount = document.getElementById("alertCount");
+    const highSeverityCount = document.getElementById("highSeverityCount");
     const threatBadge = document.getElementById("threatBadge");
-    const trafficChart = document.getElementById("trafficChart");
-    const ratioChart = document.getElementById("ratioChart");
-    const volumeLabel = document.getElementById("volumeLabel");
-    const ratioLabel = document.getElementById("ratioLabel");
-    const startCaptureBtn = document.getElementById("startCaptureBtn");
-    const stopCaptureBtn = document.getElementById("stopCaptureBtn");
     const captureState = document.getElementById("captureState");
     const livePrediction = document.getElementById("livePrediction");
     const liveFlowKey = document.getElementById("liveFlowKey");
 
-    let normalCount = 92;
-    let anomalyCount = 8;
-    let trafficSeries = Array.from({ length: 30 }, () => 40 + Math.random() * 30);
-
-    function pad(n) { return n.toString().padStart(2, "0"); }
-    function timestamp() {
-      const d = new Date();
-      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    }
-
-    function pushFeed() {
-      if (Math.random() < 0.18) {
-        anomalyCount += 1;
-      } else {
-        normalCount += 1;
-      }
-
-      const lastValue = trafficSeries[trafficSeries.length - 1];
-      const nextValue = Math.max(18, Math.min(95, lastValue + (Math.random() * 16 - 6)));
-      trafficSeries.push(nextValue);
-      if (trafficSeries.length > 40) trafficSeries.shift();
-
-      drawTrafficChart();
-      drawRatioChart();
-    }
-
-    // Initial feed
-    for (let i = 0; i < 6; i++) pushFeed();
-    setInterval(pushFeed, 1400);
-
     function renderLiveFlowFeed(items) {
       if (!Array.isArray(items) || !items.length) {
-        liveFeed.innerHTML = '<div class="feed-line">No live captured flows yet.</div>';
+        liveFeed.innerHTML = "No flows yet. Start capture or run simulation.";
         return;
       }
-
-      liveFeed.innerHTML = "";
-      items.forEach((item) => {
+      liveFeed.innerHTML = items.map((item) => {
         const flow = item?.flow || {};
         const value = item?.prediction?.prediction || "Unknown";
-        const line = document.createElement("div");
-        line.className = "feed-line";
-        const ts = flow.lastSeen ? new Date(flow.lastSeen).toLocaleTimeString() : timestamp();
-        line.textContent = `[${ts}] ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${value}`;
-        line.style.color = value === "Attack" ? "#ff6b6b" : "#9bb1c5";
-        liveFeed.appendChild(line);
-      });
+        const attackType = flow.attackType ? ` | ${flow.attackType}` : "";
+        const ts = flow.lastSeen ? new Date(flow.lastSeen).toLocaleTimeString() : "-";
+        const color = value === "Attack" ? "color:#ff6b6b" : "color:#9bb1c5";
+        return `<div style="${color}">[${ts}] ${flow.protocol || "UNK"} ${flow.srcIp || "-"}:${flow.srcPort || "-"} -> ${flow.dstIp || "-"}:${flow.dstPort || "-"} | ${value}${attackType}</div>`;
+      }).join("");
     }
 
     async function refreshLivePrediction() {
       try {
         const statusRes = await fetch("/capture/status", { credentials: "include" });
         const statusData = await statusRes.json();
-        captureState.textContent = `Capture: ${statusData.running ? "running" : "idle"}`;
+        const mode = statusData.mode || (statusData.running ? "live" : "idle");
+        const scenario = statusData.simulationScenario ? ` (${statusData.simulationScenario})` : "";
+        captureState.textContent = `Status: ${mode}${scenario}`;
         captureState.className = statusData.running ? "badge" : "badge warning";
         packetCount.textContent = Number(statusData.packetCount || 0).toLocaleString();
 
@@ -177,168 +118,98 @@
         const predData = await predRes.json();
 
         if (!predData.count) {
+          flowCount.textContent = "0";
           alertCount.textContent = "0";
-          threatBadge.textContent = "0 Active Threats";
+          highSeverityCount.textContent = "0";
+          threatBadge.textContent = "0 threats";
           threatBadge.className = "badge";
-          livePrediction.textContent = "No live flow yet";
-          liveFlowKey.textContent = "Flow: --";
+          livePrediction.textContent = "-";
+          liveFlowKey.textContent = "Flow: -";
           renderLiveFlowFeed([]);
           return;
         }
 
-        const items = Array.isArray(predData.items) ? predData.items : [];
-        const attackCount = items.filter((item) => item?.prediction?.prediction === "Attack").length;
-        alertCount.textContent = String(attackCount);
-        threatBadge.textContent = `${attackCount} Active Threats`;
-        threatBadge.className = attackCount > 0 ? "badge danger" : "badge";
+        const items = predData.items || [];
+        const attacks = items.filter((item) => item?.prediction?.prediction === "Attack").length;
+        const high = items.filter((item) => item?.severity === "high").length;
+        flowCount.textContent = String(items.length);
+        alertCount.textContent = String(attacks);
+        highSeverityCount.textContent = String(high);
+        threatBadge.textContent = `${attacks} threat(s)`;
+        threatBadge.className = attacks > 0 ? "badge danger" : "badge";
 
         const first = items[0];
-        const value = first?.prediction?.prediction || "Unknown";
-        livePrediction.textContent = value;
-        liveFlowKey.textContent = `Flow: ${first?.flowKey || "--"}`;
+        livePrediction.textContent = first?.prediction?.prediction || "-";
+        const attackType = first?.flow?.attackType ? ` (${first.flow.attackType})` : "";
+        liveFlowKey.textContent = `Flow: ${first?.flowKey || "-"}${attackType}`;
         renderLiveFlowFeed(items);
       } catch (err) {
-        captureState.textContent = "Capture: unavailable";
+        captureState.textContent = "Status: unavailable";
         captureState.className = "badge warning";
         renderLiveFlowFeed([]);
       }
     }
 
-    startCaptureBtn.addEventListener("click", async () => {
-      captureState.textContent = "Capture: starting...";
-      try {
-        await fetch("/capture/start", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ interface: "en0" })
-        });
-        await refreshLivePrediction();
-      } catch (err) {
-        captureState.textContent = "Capture: failed";
-        captureState.className = "badge warning";
-      }
+    document.getElementById("startCaptureBtn").addEventListener("click", async () => {
+      captureState.textContent = "Status: starting...";
+      await fetch("/capture/start", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interface: "en0" })
+      });
+      refreshLivePrediction();
     });
 
-    stopCaptureBtn.addEventListener("click", async () => {
-      try {
-        await fetch("/capture/stop", {
-          method: "POST",
-          credentials: "include"
-        });
-        await refreshLivePrediction();
-      } catch (err) {
-        captureState.textContent = "Capture: stop failed";
+    document.getElementById("stopCaptureBtn").addEventListener("click", async () => {
+      await fetch("/capture/stop", { method: "POST", credentials: "include" });
+      refreshLivePrediction();
+    });
+
+    document.getElementById("startSimulationBtn").addEventListener("click", async () => {
+      captureState.textContent = "Status: starting simulation...";
+      const scenario = document.getElementById("simulationScenario").value;
+      const res = await fetch("/demo/simulation/start", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario })
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        captureState.textContent = data.message || "Simulation failed";
         captureState.className = "badge warning";
+        return;
+      }
+      refreshLivePrediction();
+    });
+
+    document.getElementById("predictBtn").addEventListener("click", async () => {
+      result.textContent = "Running...";
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ features: [0,1,2,3,4,5,6,7,8,9,10] })
+        });
+        const data = await res.json();
+        if (data.prediction) {
+          result.textContent = data.prediction;
+          result.className = data.prediction === "Attack" ? "badge danger" : "badge";
+          lastPrediction.textContent = data.prediction;
+          lastTime.textContent = new Date().toLocaleTimeString();
+        } else {
+          result.textContent = data.error || "Error";
+          result.className = "badge danger";
+        }
+      } catch (err) {
+        result.textContent = "Failed";
+        result.className = "badge danger";
       }
     });
 
     refreshLivePrediction();
     setInterval(refreshLivePrediction, 5000);
-
-    function drawTrafficChart() {
-      const ctx = trafficChart.getContext("2d");
-      const w = trafficChart.width;
-      const h = trafficChart.height;
-      ctx.clearRect(0, 0, w, h);
-
-      ctx.strokeStyle = "rgba(255,255,255,0.08)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = (h / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
-
-      const maxVal = Math.max(...trafficSeries) + 10;
-      const minVal = Math.min(...trafficSeries) - 10;
-      const scale = (val) => h - ((val - minVal) / (maxVal - minVal)) * h;
-
-      ctx.beginPath();
-      trafficSeries.forEach((val, i) => {
-        const x = (w / (trafficSeries.length - 1)) * i;
-        const y = scale(val);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.strokeStyle = "#2fd5a1";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      const trend = trafficSeries[trafficSeries.length - 1] - trafficSeries[trafficSeries.length - 6];
-      if (trend > 6) volumeLabel.textContent = "Rising";
-      else if (trend < -6) volumeLabel.textContent = "Dropping";
-      else volumeLabel.textContent = "Stable";
-    }
-
-    function drawRatioChart() {
-      const ctx = ratioChart.getContext("2d");
-      const w = ratioChart.width;
-      const h = ratioChart.height;
-      ctx.clearRect(0, 0, w, h);
-
-      const total = normalCount + anomalyCount;
-      const normalRatio = total ? normalCount / total : 0.9;
-      const anomalyRatio = 1 - normalRatio;
-      ratioLabel.textContent = `Normal ${Math.round(normalRatio * 100)}%`;
-
-      const centerX = w / 2;
-      const centerY = h / 2;
-      const radius = Math.min(w, h) / 3;
-
-      ctx.beginPath();
-      ctx.moveTo(centerX, centerY);
-      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2 * normalRatio);
-      ctx.closePath();
-      ctx.fillStyle = "#2fd5a1";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(centerX, centerY);
-      ctx.arc(centerX, centerY, radius, Math.PI * 2 * normalRatio, Math.PI * 2);
-      ctx.closePath();
-      ctx.fillStyle = "#ff6b6b";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, radius - 22, 0, Math.PI * 2);
-      ctx.fillStyle = "#0c151b";
-      ctx.fill();
-    }
-
-    btn.addEventListener("click", async () => {
-      result.textContent = "Running...";
-      result.className = "badge";
-      try {
-        const res = await fetch("/predict", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            features: [0,1,2,3,4,5,6,7,8,9,10]
-          })
-        });
-        const data = await res.json();
-        if (data.prediction) {
-          result.textContent = "Prediction: " + data.prediction;
-          lastPrediction.textContent = data.prediction;
-          lastTime.textContent = new Date().toLocaleTimeString();
-          if (data.prediction === "Attack") {
-            result.className = "badge danger";
-          }
-        } else if (data.error) {
-          result.textContent = "Error: " + data.error;
-          result.className = "badge danger";
-        } else {
-          result.textContent = "Unexpected response";
-          result.className = "badge danger";
-        }
-      } catch (err) {
-        result.textContent = "Request failed";
-        result.className = "badge danger";
-      }
-    });
   </script>
 </body>
 </html>
